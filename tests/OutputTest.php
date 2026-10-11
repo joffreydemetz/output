@@ -172,4 +172,66 @@ class OutputTest extends TestCase
 
         $this->assertSame("[CUSTOM] Custom message\n[INFO]  Info message", $output->toString());
     }
+
+    // --- 2.0.3 ---
+
+    /** an Output whose permission changes are recorded instead of applied */
+    private static function recordingOutput(): Output
+    {
+        return new class('') extends Output {
+            /** @var list<array{string, int}> */
+            public array $chmods = [];
+
+            protected function setPermissions(string $path, int $mode): void
+            {
+                $this->chmods[] = [$path, $mode];
+            }
+        };
+    }
+
+    /** every dump was chmod 0777 (world-writable): a new file is 0644 */
+    public function testANewDumpFileIsReadableNotWorldWritable(): void
+    {
+        $path = $this->tempDir() . '/new.log';
+        $output = self::recordingOutput();
+
+        $output->toFile($path);
+
+        $this->assertSame([[$path, 0644]], $output->chmods);
+    }
+
+    public function testAnExistingDumpFileKeepsItsPermissions(): void
+    {
+        $path = $this->tempDir() . '/existing.log';
+        file_put_contents($path, 'old');
+        $output = self::recordingOutput();
+        $output->info('new');
+
+        $output->toFile($path);
+
+        $this->assertSame([], $output->chmods);
+        $this->assertSame('[INFO]  new', file_get_contents($path));
+    }
+
+    public static function taggedCases(): array
+    {
+        return [
+            'ERROR below the error verbosity' => ['ERROR', Verbosity::STEP, false],
+            'Error at the error verbosity' => ['Error', Verbosity::ERROR, true],
+            'DUMP below the dump verbosity' => ['DUMP', Verbosity::INFO, false],
+            'WARN at the warn verbosity' => ['WARN', Verbosity::WARN, true],
+        ];
+    }
+
+    /** add($m, 'ERROR') passed whatever the verbosity: the tag is matched lower-cased */
+    #[DataProvider('taggedCases')]
+    public function testATagIsMatchedWhateverItsCase(string $tag, Verbosity $verbosity, bool $shown): void
+    {
+        $output = (new Output(''))->setVerbosity($verbosity);
+        $output->add('message', $tag);
+
+        $line = str_pad('[' . strtoupper($tag) . ']', 7) . ' message';
+        $this->assertSame($shown ? $line : '', $output->toString());
+        $this->assertSame($line, $output->toString(true));
+    }
 }

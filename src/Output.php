@@ -66,20 +66,33 @@ class Output
     }
 
     $dump = $this->toString($all);
+    $existed = is_file($path);
 
     try {
       // a failed write is a warning and false, not an exception
       if (false === @file_put_contents($path, $dump)) {
         throw new \RuntimeException('cannot write ' . $path);
       }
-      chmod($path, 0777);
+      // a new file is readable, not world-writable (every dump used to be 0777); an
+      // existing one keeps its mode
+      if (!$existed) {
+        $this->setPermissions($path, 0644);
+      }
     } catch (\Throwable $e) {
       throw new \RuntimeException('Error dumping output: ' . $e->getMessage(), 0, $e);
     }
   }
 
+  protected function setPermissions(string $path, int $mode): void
+  {
+    chmod($path, $mode);
+  }
+
   public function add(string $message, string $tag = 'info'): void
   {
+    // the tag is matched lower-cased ('ERROR' used to pass whatever the verbosity)
+    $tag = strtolower($tag);
+
     // aligned on 8 columns, and never glued to the message (a 6+ letter tag was)
     $output = str_pad('[' . strtoupper($tag) . ']', 7, ' ', STR_PAD_RIGHT) . ' ' . $message;
 
