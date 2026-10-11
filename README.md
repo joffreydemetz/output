@@ -164,7 +164,7 @@ $output->dump('Current memory usage: 45MB');
 
 // Custom Tagged Messages
 $output->add('Custom log entry', 'custom');
-// Output: [CUSTOM]Custom log entry
+// Output: [CUSTOM] Custom log entry
 ```
 
 ## CLI Mode
@@ -299,7 +299,7 @@ All tags are padded to 8 characters for consistent alignment:
 [WARN]  Message  // 4-char tag + 2 spaces + message
 [ERROR] Message  // 5-char tag + 1 space + message
 [DUMP]  Message  // 4-char tag + 2 spaces + message
-[CUSTOM]Message  // 6-char tag + 0 spaces + message
+[CUSTOM] Message // 6-char tag + 1 space + message
 ```
 
 ## Examples
@@ -332,6 +332,10 @@ vendor/bin/phpunit --testdox
 This library is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
 
 ## Changelog
+
+### Version 2.0.3
+- `toFile()` leaves a new file at `0644` and an existing one at its own mode (every dump was `chmod 0777`, world-writable)
+- The tag is matched lower-cased: `add($message, 'ERROR')` is filtered like `error()` (it passed whatever the verbosity)
 
 ### Version 2.0.2
 - `toFile()` throws a `RuntimeException` when the write fails (it used to pass silently)
