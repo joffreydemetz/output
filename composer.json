@@ -1,12 +1,13 @@
 {
     "name": "jdz/output",
     "type": "library",
-    "description": "CLI Output Library",
+    "description": "Buffered, tagged message log for command-line tools, filtered by verbosity, with a file dump",
     "keywords": [
         "JDZ",
         "output",
         "cli",
-        "core"
+        "log",
+        "verbosity"
     ],
     "homepage": "https://jdz.joffreydemetz.com/output",
     "license": "MIT",

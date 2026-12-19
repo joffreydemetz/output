@@ -25,7 +25,7 @@ composer require jdz/output
 
 ## Requirements
 
-- PHP >= 8.2
+- PHP >= 8.2, tested on 8.2 to 8.6. 3.0.0 will require PHP >= 8.5: see [UPGRADE.md](UPGRADE.md).
 
 ## Quick Start
 
@@ -57,7 +57,7 @@ $output->toFile('complete.log', true); // Complete output
 
 ## Verbosity Levels
 
-The library uses a PHP 8.1+ backed enum for type-safe verbosity levels. All messages are always stored internally regardless of verbosity level.
+The library uses a backed enum for type-safe verbosity levels. All messages are always stored internally regardless of verbosity level.
 
 ### Enum Cases
 
@@ -83,8 +83,9 @@ $output->setVerbosity(Verbosity::WARN);
 $output->setVerbosity(Verbosity::INFO);
 $output->setVerbosity(Verbosity::ALL); // default
 
-// Using integer value (backward compatible)
+// Using integer value (backward compatible; removed in 3.0.0)
 $output->setVerbosity(8);  // Same as Verbosity::WARN
+// only 0, 1, 4, 8, 16 and 32: any other integer throws a ValueError
 
 // Get current verbosity level
 $level = $output->getVerbosity(); // Returns Verbosity enum
@@ -162,7 +163,7 @@ $output->error('Database connection failed');
 $output->dump('Current memory usage: 45MB');
 // Output: [DUMP]  Current memory usage: 45MB
 
-// Custom Tagged Messages
+// Custom Tagged Messages (verbosity > Verbosity::NONE: see Custom Tags)
 $output->add('Custom log entry', 'custom');
 // Output: [CUSTOM] Custom log entry
 ```
@@ -234,6 +235,11 @@ $output->toFile('complete.log', true);
 // File contains: all messages including info and dump
 ```
 
+`toFile()` throws a `RuntimeException` when the path is empty, holds a NUL byte or sits in a folder
+that cannot be written ("Dump output path is not valid."), and when the write fails ("Error dumping
+output: …"). A new file is created `0644`; an existing one is overwritten and keeps its mode (a mode
+that cannot be set does not fail the dump).
+
 **File contents example:**
 
 `filtered.log`:
@@ -276,7 +282,12 @@ $filtered = (string) $output; // Only STEP and ERROR
 
 ### Custom Tags
 
-Add custom tagged messages that don't fit standard categories:
+Add custom tagged messages that don't fit standard categories. A custom tag is kept at **every
+verbosity but `NONE`**: at `Verbosity::ERROR`, `add($m, 'debug')` is shown while `dump($m)` is not.
+Use the five helpers when the message should follow the verbosity.
+
+The tag is matched lower-cased and displayed upper-cased: `add($m, 'ERROR')` is an error line,
+filtered like `error($m)`.
 
 ```php
 $output->add('Database connected successfully', 'db');
@@ -291,15 +302,16 @@ $output->add('Custom event triggered', 'event');
 
 ### Understanding Message Formatting
 
-All tags are padded to 8 characters for consistent alignment:
+The bracketed tag is padded to 7 characters, then one space separates it from the message, so
+the messages of the standard tags line up on column 9:
 
 ```php
-[STEP]  Message  // 4-char tag + 2 spaces + message
-[INFO]  Message  // 4-char tag + 2 spaces + message
-[WARN]  Message  // 4-char tag + 2 spaces + message
-[ERROR] Message  // 5-char tag + 1 space + message
-[DUMP]  Message  // 4-char tag + 2 spaces + message
-[CUSTOM] Message // 6-char tag + 1 space + message
+[STEP]  Message  // "[STEP]" (6) + 1 pad + 1 space
+[INFO]  Message  // "[INFO]" (6) + 1 pad + 1 space
+[WARN]  Message  // "[WARN]" (6) + 1 pad + 1 space
+[ERROR] Message  // "[ERROR]" (7) + 1 space
+[DUMP]  Message  // "[DUMP]" (6) + 1 pad + 1 space
+[CUSTOM] Message // "[CUSTOM]" (8), longer than 7: 1 space, the message shifts
 ```
 
 ## Examples
@@ -333,29 +345,4 @@ This library is licensed under the MIT License. See the [LICENSE](LICENSE) file 
 
 ## Changelog
 
-### Version 2.0.3
-- `toFile()` leaves a new file at `0644` and an existing one at its own mode (every dump was `chmod 0777`, world-writable)
-- The tag is matched lower-cased: `add($message, 'ERROR')` is filtered like `error()` (it passed whatever the verbosity)
-
-### Version 2.0.2
-- `toFile()` throws a `RuntimeException` when the write fails (it used to pass silently)
-- A tag of six letters or more is separated from its message (`[CUSTOM] message`, it was glued)
-
-### Version 2.0.1
-- Requires PHP >= 8.2
-- PHPUnit 11
-
-### Version 2.0.0
-- **Breaking:** the `Output::VERBOSITY_*` constants are gone — use the `Verbosity` enum (or its integer values)
-- Added PHP 8.1+ backed enum for type-safe verbosity levels
-- Added `Verbosity::includes()` method for hierarchy checking
-- Added `Verbosity::description()` method for human-readable descriptions
-- Improved dual storage system documentation
-- Enhanced test coverage
-
-### Version 1.0.0
-- Initial release
-- Basic output handling with verbosity levels
-- CLI detection and console output
-- File export functionality
-- Tagged messages with alignment
+See [CHANGELOG.md](CHANGELOG.md); what 3.0.0 changes is in [UPGRADE.md](UPGRADE.md).

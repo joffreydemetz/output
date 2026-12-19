@@ -234,4 +234,54 @@ class OutputTest extends TestCase
         $this->assertSame($shown ? $line : '', $output->toString());
         $this->assertSame($line, $output->toString(true));
     }
+
+    // --- 2.1.0 ---
+
+    /**
+     * PHP 8.6: is_file() and is_writable() throw a ValueError on a NUL byte; the path is
+     * refused like any other invalid one, on every version.
+     */
+    public function testANulByteInThePathIsRefusedOnEveryVersion(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Dump output path is not valid.');
+
+        (new Output(''))->toFile($this->tempDir() . "/a\0b.log");
+    }
+
+    /** '0' is a valid file name: it was refused with the empty path */
+    public function testAFileNamedZeroIsWritten(): void
+    {
+        $cwd = getcwd();
+        chdir($this->tempDir());
+        try {
+            $output = new Output('');
+            $output->info('zero');
+            $output->toFile('0');
+
+            $this->assertSame('[INFO]  zero', file_get_contents('0'));
+        } finally {
+            chdir($cwd);
+        }
+    }
+
+    /**
+     * The file is written before its mode is set: a failed chmod (under an error handler
+     * that throws on warnings) was reported as a failed dump.
+     */
+    public function testAFailedChmodDoesNotFailAWrittenDump(): void
+    {
+        $path = $this->tempDir() . '/chmod.log';
+        $output = new class('') extends Output {
+            protected function setPermissions(string $path, int $mode): void
+            {
+                throw new \ErrorException('chmod(): Operation not permitted');
+            }
+        };
+        $output->info('kept');
+
+        $output->toFile($path);
+
+        $this->assertSame('[INFO]  kept', file_get_contents($path));
+    }
 }

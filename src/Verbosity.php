@@ -7,6 +7,12 @@
 
 namespace JDZ\Output;
 
+/**
+ * Which lines an Output echoes and keeps: each level includes the ones below it
+ * (NONE < STEP < ERROR < WARN < INFO < ALL). Custom tags are kept at every level but NONE.
+ *
+ * @author Joffrey Demetz <joffrey.demetz@gmail.com>
+ */
 enum Verbosity: int
 {
     case NONE = 0;
