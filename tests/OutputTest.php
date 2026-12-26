@@ -178,7 +178,7 @@ class OutputTest extends TestCase
     /** an Output whose permission changes are recorded instead of applied */
     private static function recordingOutput(): Output
     {
-        return new class('') extends Output {
+        return new class ('') extends Output {
             /** @var list<array{string, int}> */
             public array $chmods = [];
 
@@ -272,7 +272,7 @@ class OutputTest extends TestCase
     public function testAFailedChmodDoesNotFailAWrittenDump(): void
     {
         $path = $this->tempDir() . '/chmod.log';
-        $output = new class('') extends Output {
+        $output = new class ('') extends Output {
             protected function setPermissions(string $path, int $mode): void
             {
                 throw new \ErrorException('chmod(): Operation not permitted');
