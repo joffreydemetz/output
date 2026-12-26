@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace JDZ\Output\Tests;
 
 use JDZ\Output\Verbosity;

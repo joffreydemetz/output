@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace JDZ\Output\Tests;
 
 use JDZ\Output\Output;
@@ -7,6 +9,8 @@ use JDZ\Output\Verbosity;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/chmod.php';
 
 #[CoversClass(Output::class)]
 class OutputTest extends TestCase
@@ -21,6 +25,11 @@ class OutputTest extends TestCase
     ];
 
     private ?string $dir = null;
+
+    protected function setUp(): void
+    {
+        ChmodSpy::reset();
+    }
 
     protected function tearDown(): void
     {
@@ -42,18 +51,17 @@ class OutputTest extends TestCase
         return $this->dir;
     }
 
-    /** one message through every helper, plus a custom tag; mode '' buffers without echoing */
-    private static function filled(Verbosity|int $verbosity): Output
+    /** one message through every helper, plus a custom tag, without echo */
+    private static function filled(Verbosity $verbosity): Output
     {
-        $output = (new Output(''))->setVerbosity($verbosity);
-        $output->step('Step message');
-        $output->error('Error message');
-        $output->warn('Warning message');
-        $output->info('Info message');
-        $output->dump('Debug message');
-        $output->add('Custom message', 'note');
-
-        return $output;
+        return (new Output(false))
+            ->setVerbosity($verbosity)
+            ->step('Step message')
+            ->error('Error message')
+            ->warn('Warning message')
+            ->info('Info message')
+            ->dump('Debug message')
+            ->add('Custom message', 'note');
     }
 
     public static function verbosities(): array
@@ -67,7 +75,6 @@ class OutputTest extends TestCase
             'WARN' => [Verbosity::WARN, [$step, $error, $warn, $custom]],
             'INFO' => [Verbosity::INFO, [$step, $error, $warn, $info, $custom]],
             'ALL' => [Verbosity::ALL, self::ALL_LINES],
-            'set as an int' => [8, [$step, $error, $warn, $custom]],
         ];
     }
 
@@ -76,7 +83,7 @@ class OutputTest extends TestCase
      * passes unless the verbosity is NONE); the full dump keeps everything.
      */
     #[DataProvider('verbosities')]
-    public function testTheVerbosityFiltersTheOutputNotTheDump(Verbosity|int $verbosity, array $lines): void
+    public function testTheVerbosityFiltersTheOutputNotTheDump(Verbosity $verbosity, array $lines): void
     {
         $output = self::filled($verbosity);
 
@@ -87,20 +94,23 @@ class OutputTest extends TestCase
 
     public function testTheVerbosityIsAllByDefault(): void
     {
-        $this->assertSame(Verbosity::ALL, (new Output(''))->getVerbosity());
-        $this->assertSame(Verbosity::INFO, (new Output(''))->setVerbosity(16)->getVerbosity());
+        $this->assertSame(Verbosity::ALL, (new Output(false))->getVerbosity());
+        $this->assertSame(Verbosity::INFO, (new Output(false))->setVerbosity(Verbosity::INFO)->getVerbosity());
     }
 
-    public function testAnUnknownVerbosityIsRefused(): void
+    /** a line below the verbosity returns the Output too */
+    public function testEveryCallReturnsTheOutput(): void
     {
-        $this->expectException(\ValueError::class);
+        $output = new Output(false);
 
-        (new Output(''))->setVerbosity(2);
+        $this->assertSame($output, $output->setVerbosity(Verbosity::NONE));
+        $this->assertSame($output, $output->add('Not shown'));
+        $this->assertSame($output, $output->setVerbosity(Verbosity::ALL)->add('Shown'));
     }
 
-    public function testTheCliModeEchoesEachShownMessage(): void
+    public function testEchoPrintsEachShownMessage(): void
     {
-        $output = (new Output('cli'))->setVerbosity(Verbosity::ERROR);
+        $output = (new Output(true))->setVerbosity(Verbosity::ERROR);
 
         $this->expectOutputString("[STEP]  Started\n[ERROR] Failed\n");
 
@@ -109,7 +119,7 @@ class OutputTest extends TestCase
         $output->info('Not shown');
     }
 
-    public function testTheModeIsCliWhenRunFromTheCommandLine(): void
+    public function testItEchoesByDefaultOnTheCommandLine(): void
     {
         $this->expectOutputString("[INFO]  Hello\n");
 
@@ -142,7 +152,7 @@ class OutputTest extends TestCase
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('Dump output path is not valid.');
 
-        (new Output(''))->toFile($path);
+        (new Output(false))->toFile($path);
     }
 
     /**
@@ -157,7 +167,7 @@ class OutputTest extends TestCase
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('Error dumping output: cannot write ' . $path);
 
-        (new Output(''))->toFile($path);
+        (new Output(false))->toFile($path);
     }
 
     /**
@@ -166,7 +176,7 @@ class OutputTest extends TestCase
      */
     public function testALongTagIsSeparatedFromItsMessage(): void
     {
-        $output = new Output('');
+        $output = new Output(false);
         $output->add('Custom message', 'custom');
         $output->add('Info message');
 
@@ -175,41 +185,24 @@ class OutputTest extends TestCase
 
     // --- 2.0.3 ---
 
-    /** an Output whose permission changes are recorded instead of applied */
-    private static function recordingOutput(): Output
-    {
-        return new class ('') extends Output {
-            /** @var list<array{string, int}> */
-            public array $chmods = [];
-
-            protected function setPermissions(string $path, int $mode): void
-            {
-                $this->chmods[] = [$path, $mode];
-            }
-        };
-    }
-
     /** every dump was chmod 0777 (world-writable): a new file is 0644 */
     public function testANewDumpFileIsReadableNotWorldWritable(): void
     {
         $path = $this->tempDir() . '/new.log';
-        $output = self::recordingOutput();
 
-        $output->toFile($path);
+        (new Output(false))->toFile($path);
 
-        $this->assertSame([[$path, 0644]], $output->chmods);
+        $this->assertSame([[$path, 0o644]], ChmodSpy::$calls);
     }
 
     public function testAnExistingDumpFileKeepsItsPermissions(): void
     {
         $path = $this->tempDir() . '/existing.log';
         file_put_contents($path, 'old');
-        $output = self::recordingOutput();
-        $output->info('new');
 
-        $output->toFile($path);
+        (new Output(false))->info('new')->toFile($path);
 
-        $this->assertSame([], $output->chmods);
+        $this->assertSame([], ChmodSpy::$calls);
         $this->assertSame('[INFO]  new', file_get_contents($path));
     }
 
@@ -227,7 +220,7 @@ class OutputTest extends TestCase
     #[DataProvider('taggedCases')]
     public function testATagIsMatchedWhateverItsCase(string $tag, Verbosity $verbosity, bool $shown): void
     {
-        $output = (new Output(''))->setVerbosity($verbosity);
+        $output = (new Output(false))->setVerbosity($verbosity);
         $output->add('message', $tag);
 
         $line = str_pad('[' . strtoupper($tag) . ']', 7) . ' message';
@@ -246,7 +239,7 @@ class OutputTest extends TestCase
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('Dump output path is not valid.');
 
-        (new Output(''))->toFile($this->tempDir() . "/a\0b.log");
+        (new Output(false))->toFile($this->tempDir() . "/a\0b.log");
     }
 
     /** '0' is a valid file name: it was refused with the empty path */
@@ -255,7 +248,7 @@ class OutputTest extends TestCase
         $cwd = getcwd();
         chdir($this->tempDir());
         try {
-            $output = new Output('');
+            $output = new Output(false);
             $output->info('zero');
             $output->toFile('0');
 
@@ -272,16 +265,11 @@ class OutputTest extends TestCase
     public function testAFailedChmodDoesNotFailAWrittenDump(): void
     {
         $path = $this->tempDir() . '/chmod.log';
-        $output = new class ('') extends Output {
-            protected function setPermissions(string $path, int $mode): void
-            {
-                throw new \ErrorException('chmod(): Operation not permitted');
-            }
-        };
-        $output->info('kept');
+        ChmodSpy::$throws = new \ErrorException('chmod(): Operation not permitted');
 
-        $output->toFile($path);
+        (new Output(false))->info('kept')->toFile($path);
 
+        $this->assertCount(1, ChmodSpy::$calls);
         $this->assertSame('[INFO]  kept', file_get_contents($path));
     }
 }

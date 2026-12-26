@@ -5,34 +5,33 @@
  * @license   MIT License; <https://opensource.org/licenses/MIT>
  */
 
-namespace JDZ\Output;
+declare(strict_types=1);
 
-use JDZ\Output\Verbosity;
+namespace JDZ\Output;
 
 /**
  * A buffered message log for command-line tools: tagged lines (`[STEP]`, `[ERROR]`,
- * `[WARN]`, `[INFO]`, `[DUMP]` or a custom tag), echoed in CLI mode and kept according
+ * `[WARN]`, `[INFO]`, `[DUMP]` or a custom tag), echoed on the command line and kept according
  * to the verbosity, plus a full copy of every line whatever the verbosity.
  *
  * @author Joffrey Demetz <joffrey.demetz@gmail.com>
  */
-class Output
+final class Output implements \Stringable
 {
-    private string $mode;
+    private readonly bool $echo;
     private Verbosity $verbosity = Verbosity::ALL;
-    private array $output = []; // output messages based on verbosity
-    private array $dump = [];   // all messages regardless of verbosity
+    /** @var list<string> the lines the verbosity kept */
+    private array $output = [];
+    /** @var list<string> every line whatever the verbosity */
+    private array $dump = [];
 
     /**
-     * @param string|null $mode 'cli' echoes each line as it is added; any other value only
-     *                          buffers; null picks 'cli' under the CLI SAPI
+     * @param bool|null $echo echo each line as it is added, or only buffer it; null echoes
+     *                        under the CLI SAPI
      */
-    public function __construct(?string $mode = null)
+    public function __construct(?bool $echo = null)
     {
-        if (null === $mode) {
-            $mode = 'cli' === \PHP_SAPI ? 'cli' : '';
-        }
-        $this->mode = $mode;
+        $this->echo = $echo ?? 'cli' === \PHP_SAPI;
     }
 
     /**
@@ -46,16 +45,10 @@ class Output
     /**
      * Which lines are echoed and kept from now on (lines already added are not filtered
      * again).
-     *
-     * @param Verbosity|int $verbosity an int is a Verbosity value: 0, 1, 4, 8, 16 or 32
-     *
-     * @throws \ValueError for an int that is not a Verbosity value
      */
-    public function setVerbosity(Verbosity|int $verbosity): self
+    public function setVerbosity(Verbosity $verbosity): self
     {
-        $this->verbosity = $verbosity instanceof Verbosity
-          ? $verbosity
-          : Verbosity::from($verbosity);
+        $this->verbosity = $verbosity;
 
         return $this;
     }
@@ -75,18 +68,7 @@ class Output
      */
     public function toString(bool $all = false): string
     {
-        $str = '';
-        if ($all) {
-            if (!empty($this->dump)) {
-                $str = implode("\n", $this->dump);
-            }
-        } else {
-            if (!empty($this->output)) {
-                $str = implode("\n", $this->output);
-            }
-        }
-
-        return $str;
+        return implode("\n", $all ? $this->dump : $this->output);
     }
 
     /**
@@ -120,18 +102,10 @@ class Output
         // does not fail it.
         if (!$existed) {
             try {
-                $this->setPermissions($path, 0644);
+                @chmod($path, 0o644);
             } catch (\Throwable) {
             }
         }
-    }
-
-    /**
-     * Sets a new dump file's mode; a seam for the tests.
-     */
-    protected function setPermissions(string $path, int $mode): void
-    {
-        @chmod($path, $mode);
     }
 
     /**
@@ -139,7 +113,7 @@ class Output
      * then a space. The tag is matched lower-cased: 'step', 'error', 'warn', 'info' and
      * 'dump' follow the verbosity; any other tag is kept at every verbosity but NONE.
      */
-    public function add(string $message, string $tag = 'info'): void
+    public function add(string $message, string $tag = 'info'): self
     {
         // the tag is matched lower-cased ('ERROR' used to pass whatever the verbosity)
         $tag = strtolower($tag);
@@ -150,7 +124,7 @@ class Output
         $this->dump[] = $output;
 
         if ($this->verbosity === Verbosity::NONE) {
-            return;
+            return $this;
         }
 
         $shouldOutput = match ($tag) {
@@ -159,57 +133,59 @@ class Output
             'warn' => $this->verbosity->includes(Verbosity::WARN),
             'info' => $this->verbosity->includes(Verbosity::INFO),
             'dump' => $this->verbosity->includes(Verbosity::ALL),
-            default => $this->verbosity !== Verbosity::NONE,
+            default => true,
         };
 
         if (!$shouldOutput) {
-            return;
+            return $this;
         }
 
         $this->output[] = $output;
 
-        if ('cli' === $this->mode) {
+        if ($this->echo) {
             echo $output . "\n";
         }
+
+        return $this;
     }
 
     /**
      * A step of the run: kept from verbosity STEP up.
      */
-    public function step(string $message): void
+    public function step(string $message): self
     {
-        $this->add($message, 'step');
+        return $this->add($message, 'step');
     }
 
     /**
      * An error: kept from verbosity ERROR up.
      */
-    public function error(string $message): void
+    public function error(string $message): self
     {
-        $this->add($message, 'error');
+        return $this->add($message, 'error');
     }
 
     /**
      * A warning: kept from verbosity WARN up.
      */
-    public function warn(string $message): void
+    public function warn(string $message): self
     {
-        $this->add($message, 'warn');
+        return $this->add($message, 'warn');
     }
 
     /**
      * Information: kept from verbosity INFO up.
      */
-    public function info(string $message): void
+    public function info(string $message): self
     {
-        $this->add($message, 'info');
+        return $this->add($message, 'info');
     }
 
     /**
      * Debug detail: kept at verbosity ALL only.
      */
-    public function dump(string $message): void
+    public function dump(string $message): self
     {
-        $this->add($message, 'dump');
+        return $this->add($message, 'dump');
     }
 }

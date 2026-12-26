@@ -3,6 +3,28 @@
 All notable changes to `jdz/output`. Versions follow [semver](https://semver.org/): a major drops a
 PHP version or breaks an API, a minor adds or deprecates, a patch fixes.
 
+## 3.0.0 — 2026-12-26
+
+PHP >= 8.5, tested on 8.5 and 8.6. The 2.1 line stays open for fixes on PHP 8.2 to 8.4. How to move:
+[UPGRADE.md](UPGRADE.md).
+
+### Changed
+
+- The constructor takes `?bool $echo` instead of `?string $mode`: `'CLI'` or `'web'` silently buffered
+  without echo.
+- `add()`, `step()`, `error()`, `warn()`, `info()` and `dump()` return the `Output`: calls chain.
+- `Output` is final.
+- `declare(strict_types=1)` in every file.
+
+### Removed
+
+- The `int` half of `setVerbosity()`, kept in 2.0.0 for the 1.x constants: it takes a `Verbosity`.
+- The protected `setPermissions()`.
+
+### Tests
+
+- PHPUnit 13.
+
 ## 2.1.0 — 2026-12-19
 
 Compatibility release: PHP >= 8.2 kept, tested on PHP 8.2 to 8.6 with zero deprecations.

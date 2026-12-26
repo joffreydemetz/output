@@ -2,16 +2,17 @@
 
 A lightweight PHP library for handling process output with different verbosity levels and formatting options. Perfect for CLI applications, logging, and process monitoring.
 
-> **Upgrading from 1.x:** 2.0.0 replaced the `Output::VERBOSITY_*` class constants with the `Verbosity` enum. `setVerbosity()` still accepts the integer values (`0`, `1`, `4`, `8`, `16`, `32`), so `Output::VERBOSITY_WARN` becomes `Verbosity::WARN` (or `8`). Code that still uses the constants must stay on `^1.0`.
+> **Upgrading:** from 2.x, see [UPGRADE.md](UPGRADE.md). From 1.x, the `Output::VERBOSITY_*` constants are now the `Verbosity` enum (`Output::VERBOSITY_WARN` → `Verbosity::WARN`).
 
 ## Features
 
 - **Multiple output types**: step, info, warn, error, and dump messages
 - **Dual storage system**: Filtered output based on verbosity + complete message dump
-- **Verbosity control**: Fine-grained filtering with hierarchical levels using PHP 8.1+ enums
+- **Verbosity control**: Fine-grained filtering with hierarchical levels using an enum
 - **CLI detection**: Automatically detects CLI environment and outputs to console
 - **File export**: Save filtered or complete output to files for logging
 - **Tagged messages**: All messages are automatically tagged and aligned
+- **Chaining**: every call that adds a line returns the `Output`
 - **String conversion**: Access both filtered and complete output programmatically
 - **Type-safe**: Uses backed enums for type safety and better IDE support
 
@@ -25,7 +26,7 @@ composer require jdz/output
 
 ## Requirements
 
-- PHP >= 8.2, tested on 8.2 to 8.6. 3.0.0 will require PHP >= 8.5: see [UPGRADE.md](UPGRADE.md).
+- PHP >= 8.5, tested on 8.5 and 8.6. On PHP 8.2 to 8.4, use the 2.1 line (`composer require jdz/output:^2.1`).
 
 ## Quick Start
 
@@ -78,14 +79,12 @@ use JDZ\Output\Verbosity;
 
 $output = new Output();
 
-// Using enum (recommended - type-safe)
 $output->setVerbosity(Verbosity::WARN);
 $output->setVerbosity(Verbosity::INFO);
 $output->setVerbosity(Verbosity::ALL); // default
 
-// Using integer value (backward compatible; removed in 3.0.0)
-$output->setVerbosity(8);  // Same as Verbosity::WARN
-// only 0, 1, 4, 8, 16 and 32: any other integer throws a ValueError
+// From an integer (a config value): only 0, 1, 4, 8, 16 and 32, any other throws a ValueError
+$output->setVerbosity(Verbosity::from(8));  // Verbosity::WARN
 
 // Get current verbosity level
 $level = $output->getVerbosity(); // Returns Verbosity enum
@@ -176,11 +175,11 @@ The library automatically detects if it's running in CLI mode and outputs messag
 // Auto-detect mode
 $output = new Output(); // Will detect CLI automatically
 
-// Force CLI mode
-$output = new Output('cli');
+// Always echo
+$output = new Output(true);
 
-// Force non-CLI mode (no console output)
-$output = new Output('');
+// Never echo, only buffer
+$output = new Output(false);
 
 // Only messages that pass the verbosity filter are echoed to CLI
 // But all messages are stored internally regardless
@@ -194,7 +193,7 @@ One of the key features is the dual storage system:
 2. **Complete Dump** (`$dump` array): Contains ALL messages regardless of verbosity
 
 ```php
-$output = new Output('');
+$output = new Output(false);
 $output->setVerbosity(Verbosity::WARN);
 
 $output->step('Step 1');   // Will be included
@@ -217,7 +216,7 @@ $complete = $output->toString(true);
 Save output to files with optional verbosity filtering:
 
 ```php
-$output = new Output('');
+$output = new Output(false);
 $output->setVerbosity(Verbosity::WARN);
 
 $output->step('Processing started');
@@ -263,7 +262,7 @@ that cannot be set does not fail the dump).
 ### Dual Output Access
 
 ```php
-$output = new Output('');
+$output = new Output(false);
 $output->setVerbosity(Verbosity::ERROR);
 
 $output->step('Step 1');
@@ -345,4 +344,4 @@ This library is licensed under the MIT License. See the [LICENSE](LICENSE) file 
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md); what 3.0.0 changes is in [UPGRADE.md](UPGRADE.md).
+See [CHANGELOG.md](CHANGELOG.md); how to move from 2.x is in [UPGRADE.md](UPGRADE.md).
